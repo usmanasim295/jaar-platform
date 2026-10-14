@@ -1,0 +1,534 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id         String    @id @default(uuid())
+  nationalId String    @unique
+  password   String
+  role       Role
+  isBlocked  Boolean   @default(false)
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+  deletedAt  DateTime?
+  userDoc    UserDoc?
+
+  firstName   Json?
+  lastName    Json?
+  fatherName  Json?
+  gender      Json?
+  dateOfBirth Json?
+  nationality Json?
+
+  street         Json?
+  buildingNumber Json?
+  postalCode     Json?
+  city           Json?
+  region         Json?
+  district       Json?
+
+  // Relations based on role
+  userHOAs                   UserHOA[] // Many-to-many relationship with HOAs
+  postedJobs                 Job[]                  @relation("JobLeader") // Optional - can be empty if no jobs posted
+  createdJobs                Job[]                  @relation("JobCreator") // Jobs created by this user (home owners)
+  reviewedCompletionRequests JobCompletionRequest[] @relation("JobCompletionReviewer") // Completion requests reviewed by this user
+  createdTickets             Ticket[]               @relation("TicketCreator") // Tickets created by this user
+  reviewedTickets            Ticket[]               @relation("TicketReviewer") // Tickets reviewed by this user
+
+  // Chat relations
+  communityMemberships CommunityMember[]
+  chatParticipants     ChatParticipant[]
+  sentMessages         Message[]
+  createdPolls         Poll[]
+  pollVotes            PollVote[]
+}
+
+model UserHOA {
+  id        String   @id @default(uuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id])
+  hoaId     String
+  hoa       Hoa      @relation(fields: [hoaId], references: [id])
+  isLeader  Boolean  @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([userId, hoaId]) // One relationship per user per HOA
+}
+
+model Hoa {
+  id        String     @id @default(uuid())
+  name      Json // HOA name with translations {en: string, ar: string}
+  hoaNumber String     @unique // HOA number - unique across system
+  address   Json // Full address with translations {en: string, ar: string}
+  city      Json // City with translations {en: string, ar: string}
+  state     Json? // State with translations {en: string, ar: string}
+  userHOAs  UserHOA[] // Many-to-many relationship with users
+  jobs      Job[] // Jobs posted for this HOA
+  tickets   Ticket[] // Tickets created for this HOA
+  community Community? // One community per HOA
+  createdAt DateTime   @default(now())
+  updatedAt DateTime   @updatedAt
+}
+
+model NafathVerification {
+  id         String                   @id @default(uuid())
+  nationalId String
+  // user       User?                    @relation(fields: [nationalId], references: [nationalId])
+  status     NafathVerificationStatus @default(WAITING)
+  details    Json?
+  transId    String?
+  random     String?
+  createdAt  DateTime                 @default(now())
+  updatedAt  DateTime                 @updatedAt
+}
+
+enum NafathVerificationStatus {
+  WAITING
+  EXPIRED
+  REJECTED
+  COMPLETED
+}
+
+model TempNafathWebhook {
+  id        String   @id @default(uuid())
+  response  Json?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+// TODO remove house
+// model House {
+//   id          String   @id @default(uuid())
+//   houseNumber String // House/Flat number within HOA
+//   hoaId       String
+//   hoa         Hoa      @relation(fields: [hoaId], references: [id])
+//   createdAt   DateTime @default(now())
+//   updatedAt   DateTime @updatedAt
+
+//   @@unique([hoaId, houseNumber]) // Unique house number within HOA
+// }
+
+model ServiceProvider {
+  id                    String                    @id @default(uuid())
+  name                  Json // Service provider name with translations {en: string, ar: string}
+  email                 String                    @unique
+  password              String
+  phoneNumber           String
+  signupStep            Int                       @default(1)
+  governmentDocumentUrl String?
+  services              ServiceProviderService[]
+  serviceRates          ServiceRate[]
+  locations             ServiceProviderLocation[]
+  bio                   Json? // Bio with translations {en: string, ar: string}
+  profilePictureUrl     String?
+  firstName             Json? // First name with translations {en: string, ar: string}
+  lastName              Json? // Last name with translations {en: string, ar: string}
+  bankAccountNumber     String?
+  bankDocumentUrl       String?
+  isActive              Boolean                   @default(false)
+  isVerified            Boolean                   @default(false)
+  isBlocked             Boolean                   @default(false)
+
+  rating             Float                  @default(0)
+  totalEarnings      Float                  @default(0)
+  totalJobs          Int                    @default(0)
+  bids               Bid[] // Bids made by this service provider
+  completionRequests JobCompletionRequest[] // Completion requests made by this service provider
+
+  // Chat relations
+  chatParticipants ChatParticipant[]
+  sentMessages     Message[]
+  pollVotes        PollVote[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model Admin {
+  id        String   @id @default(uuid())
+  email     String   @unique
+  password  String
+  isBlocked Boolean  @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model ServiceProviderService {
+  id                String          @id @default(uuid())
+  serviceProviderId String
+  serviceProvider   ServiceProvider @relation(fields: [serviceProviderId], references: [id])
+  serviceId         String
+  service           Service         @relation(fields: [serviceId], references: [id])
+  createdAt         DateTime        @default(now())
+
+  @@unique([serviceProviderId, serviceId])
+}
+
+model ServiceRate {
+  id                String          @id @default(uuid())
+  serviceProviderId String
+  serviceProvider   ServiceProvider @relation(fields: [serviceProviderId], references: [id])
+  serviceId         String
+  service           Service         @relation(fields: [serviceId], references: [id])
+  rate              String
+  description       String?
+  createdAt         DateTime        @default(now())
+
+  @@unique([serviceProviderId, serviceId])
+}
+
+model ServiceProviderLocation {
+  id                String          @id @default(uuid())
+  serviceProviderId String
+  serviceProvider   ServiceProvider @relation(fields: [serviceProviderId], references: [id])
+  city              String
+  state             String?
+  country           String          @default("Saudi Arabia")
+  isActive          Boolean         @default(true)
+  createdAt         DateTime        @default(now())
+}
+
+model UserDoc {
+  id        String   @id @default(uuid())
+  imageUrls String[]
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  userId    String   @unique
+  user      User     @relation(fields: [userId], references: [id])
+}
+
+model Service {
+  id                      String                   @id @default(uuid())
+  name                    Json // Service name with translations {en: string, ar: string}
+  description             Json? // Service description with translations {en: string, ar: string}
+  image                   String?
+  jobs                    JobService[] // Jobs that require this service
+  tickets                 Ticket[] // Tickets associated with this service
+  serviceProviderServices ServiceProviderService[]
+  serviceRates            ServiceRate[]
+  createdAt               DateTime                 @default(now())
+  updatedAt               DateTime                 @updatedAt
+  serviceQuestions        ServiceQuestion[]
+}
+
+model ServiceQuestion {
+  id                     String                  @id @default(uuid())
+  serviceId              String
+  service                Service                 @relation(fields: [serviceId], references: [id])
+  question               Json // Question with translations {en: string, ar: string}
+  createdAt              DateTime                @default(now())
+  updatedAt              DateTime                @updatedAt
+  serviceQuestionAnswers ServiceQuestionAnswer[]
+}
+
+model ServiceQuestionAnswer {
+  id                String          @id @default(uuid())
+  serviceQuestionId String
+  serviceQuestion   ServiceQuestion @relation(fields: [serviceQuestionId], references: [id])
+  jobId             String
+  job               Job             @relation(fields: [jobId], references: [id])
+  answer            Json // Answer with translations {en: string, ar: string}
+  createdAt         DateTime        @default(now())
+  updatedAt         DateTime        @updatedAt
+}
+
+model Job {
+  id                     String                  @id @default(uuid())
+  title                  Json // Job title with translations {en: string, ar: string}
+  description            Json // Job description with translations {en: string, ar: string}
+  startDate              DateTime?
+  endDate                DateTime?
+  timeSlot               Json? // Time slot with translations {en: string, ar: string}
+  workDuration           Json? // Work duration with translations {en: string, ar: string}
+  location               Json? // Location with translations {en: string, ar: string}
+  experienceLevel        Json? // Optional experience requirement with translations {en: string, ar: string}
+  hoaId                  String // Which HOA this job is for
+  hoa                    Hoa                     @relation(fields: [hoaId], references: [id])
+  leaderId               String? // Leader who posted the job (optional initially)
+  leader                 User?                   @relation("JobLeader", fields: [leaderId], references: [id])
+  createdBy              String // User who created the job (home owner)
+  creator                User                    @relation("JobCreator", fields: [createdBy], references: [id])
+  jobType                JobType                 @default(HOME_SERVICE) // HOME_SERVICE or COMMUNITY_SERVICE
+  status                 JobStatus               @default(OPEN)
+  services               JobService[] // Multiple services for this job
+  bids                   Bid[] // Bids received for this job
+  completionRequests     JobCompletionRequest[] // Completion requests for this job
+  chats                  Chat[] // Chats related to this job
+  isDeleted              Boolean                 @default(false)
+  deletedAt              DateTime?
+  createdAt              DateTime                @default(now())
+  updatedAt              DateTime                @updatedAt
+  serviceQuestionAnswers ServiceQuestionAnswer[]
+}
+
+model JobService {
+  id        String   @id @default(uuid())
+  jobId     String
+  job       Job      @relation(fields: [jobId], references: [id])
+  serviceId String
+  service   Service  @relation(fields: [serviceId], references: [id])
+  createdAt DateTime @default(now())
+
+  @@unique([jobId, serviceId]) // Prevent duplicate services per job
+}
+
+model Bid {
+  id                String          @id @default(uuid())
+  jobId             String
+  job               Job             @relation(fields: [jobId], references: [id])
+  serviceProviderId String
+  serviceProvider   ServiceProvider @relation(fields: [serviceProviderId], references: [id])
+  totalPrice        Float
+  coverLetter       Json // Cover letter with translations {en: string, ar: string}
+  documentUrl       String?
+  status            BidStatus       @default(PENDING)
+  createdAt         DateTime        @default(now())
+  updatedAt         DateTime        @updatedAt
+
+  @@unique([jobId, serviceProviderId]) // One bid per service provider per job
+}
+
+enum Role {
+  HOME_OWNER
+  LEADER
+  ADMIN
+}
+
+enum JobStatus {
+  SENT_TO_LEADER // Community service job sent to leader for approval
+  POSTED_BY_LEADER // Leader approved and posted the job
+  OPEN // Job is open for bidding
+  IN_PROGRESS // Job is in progress
+  COMPLETED // Job is completed
+  CANCELLED // Job is cancelled
+}
+
+enum JobType {
+  HOME_SERVICE // Direct to service providers
+  COMMUNITY_SERVICE // Goes through leader approval
+  RFQ // Request for quotation
+}
+
+enum BidStatus {
+  PENDING
+  ACCEPTED
+  REJECTED
+}
+
+model JobCompletionRequest {
+  id                    String                     @id @default(uuid())
+  jobId                 String
+  job                   Job                        @relation(fields: [jobId], references: [id])
+  serviceProviderId     String
+  serviceProvider       ServiceProvider            @relation(fields: [serviceProviderId], references: [id])
+  completionNotes       Json // Completion notes with translations {en: string, ar: string}
+  completionImages      String[] // URLs of completion images
+  additionalDocumentUrl String? // Additional document URL
+  status                JobCompletionRequestStatus @default(PENDING)
+  reviewNotes           Json? // Review notes with translations {en: string, ar: string}
+  reviewedBy            String? // User ID who reviewed the request
+  reviewer              User?                      @relation("JobCompletionReviewer", fields: [reviewedBy], references: [id])
+  createdAt             DateTime                   @default(now())
+  updatedAt             DateTime                   @updatedAt
+
+  @@unique([jobId, serviceProviderId]) // One completion request per service provider per job
+}
+
+enum JobCompletionRequestStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+// Chat and Community Models
+model Community {
+  id        String            @id @default(uuid())
+  hoaNumber String            @unique // One community per HOA number
+  name      Json // Community name with translations {en: string, ar: string}
+  hoaId     String            @unique
+  hoa       Hoa               @relation(fields: [hoaId], references: [id])
+  members   CommunityMember[]
+  chats     Chat[]
+  polls     Poll[]
+  createdAt DateTime          @default(now())
+  updatedAt DateTime          @updatedAt
+}
+
+model CommunityMember {
+  id          String        @id @default(uuid())
+  communityId String
+  community   Community     @relation(fields: [communityId], references: [id])
+  userId      String
+  user        User          @relation(fields: [userId], references: [id])
+  role        CommunityRole @default(MEMBER)
+  joinedAt    DateTime      @default(now())
+
+  @@unique([communityId, userId])
+}
+
+enum CommunityRole {
+  LEADER
+  MEMBER
+}
+
+model Chat {
+  id           String            @id @default(uuid())
+  type         ChatType
+  name         Json? // Chat name with translations (for group chats)
+  communityId  String? // For community group chats
+  community    Community?        @relation(fields: [communityId], references: [id])
+  jobId        String? // For service provider chats
+  job          Job?              @relation(fields: [jobId], references: [id])
+  participants ChatParticipant[]
+  messages     Message[]
+  polls        Poll[]
+  createdAt    DateTime          @default(now())
+  updatedAt    DateTime          @updatedAt
+}
+
+enum ChatType {
+  COMMUNITY_GROUP // Community group chat
+  ONE_TO_ONE // Leader to homeowner chat
+  SERVICE_CHAT // Service provider chat
+}
+
+model ChatParticipant {
+  id                String           @id @default(uuid())
+  chatId            String
+  chat              Chat             @relation(fields: [chatId], references: [id])
+  userId            String?
+  user              User?            @relation(fields: [userId], references: [id])
+  serviceProviderId String?
+  serviceProvider   ServiceProvider? @relation(fields: [serviceProviderId], references: [id])
+  joinedAt          DateTime         @default(now())
+  lastReadAt        DateTime?
+
+  @@unique([chatId, userId])
+  @@unique([chatId, serviceProviderId])
+}
+
+model Message {
+  id                      String           @id @default(uuid())
+  chatId                  String
+  chat                    Chat             @relation(fields: [chatId], references: [id])
+  senderId                String?
+  sender                  User?            @relation(fields: [senderId], references: [id])
+  senderServiceProviderId String?
+  senderServiceProvider   ServiceProvider? @relation(fields: [senderServiceProviderId], references: [id])
+  type                    MessageType      @default(TEXT)
+  content                 Json? // Message content with translations {en: string, ar: string}
+  latitude                Float?
+  longitude               Float?
+  fileUrl                 String? // For file attachments
+  fileName                String? // Original file name
+  fileSize                Int? // File size in bytes
+  mimeType                String? // MIME type of the file
+  pollId                  String? // For poll messages
+  poll                    Poll?            @relation(fields: [pollId], references: [id])
+  replyToId               String? // For reply messages
+  replyTo                 Message?         @relation("MessageReply", fields: [replyToId], references: [id])
+  replies                 Message[]        @relation("MessageReply")
+  isEdited                Boolean          @default(false)
+  editedAt                DateTime?
+  isDeleted               Boolean          @default(false)
+  deletedAt               DateTime?
+  createdAt               DateTime         @default(now())
+  updatedAt               DateTime         @updatedAt
+}
+
+enum MessageType {
+  TEXT
+  IMAGE
+  VOICE_NOTE
+  FILE
+  LOCATION
+  POLL
+  SYSTEM
+}
+
+model Poll {
+  id               String       @id @default(uuid())
+  communityId      String?
+  community        Community?   @relation(fields: [communityId], references: [id])
+  chatId           String?
+  chat             Chat?        @relation(fields: [chatId], references: [id])
+  question         Json // Poll question with translations {en: string, ar: string}
+  options          PollOption[]
+  votes            PollVote[]
+  messages         Message[]
+  isActive         Boolean      @default(true)
+  isMultipleChoice Boolean      @default(false)
+  expiresAt        DateTime?
+  createdBy        String
+  creator          User         @relation(fields: [createdBy], references: [id])
+  createdAt        DateTime     @default(now())
+  updatedAt        DateTime     @updatedAt
+}
+
+model PollOption {
+  id        String     @id @default(uuid())
+  pollId    String
+  poll      Poll       @relation(fields: [pollId], references: [id])
+  text      Json // Option text with translations {en: string, ar: string}
+  votes     PollVote[]
+  createdAt DateTime   @default(now())
+}
+
+model PollVote {
+  id                     String           @id @default(uuid())
+  pollId                 String
+  poll                   Poll             @relation(fields: [pollId], references: [id])
+  optionId               String
+  option                 PollOption       @relation(fields: [optionId], references: [id])
+  voterId                String?
+  voter                  User?            @relation(fields: [voterId], references: [id])
+  voterServiceProviderId String?
+  voterServiceProvider   ServiceProvider? @relation(fields: [voterServiceProviderId], references: [id])
+  createdAt              DateTime         @default(now())
+
+  @@unique([pollId, voterId])
+  @@unique([pollId, voterServiceProviderId])
+}
+
+// Ticket Model
+enum TicketStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum TicketPriority {
+  LOW
+  MEDIUM
+  HIGH
+  URGENT
+}
+
+model Ticket {
+  id          String          @id @default(uuid())
+  title       Json // Ticket title with translations {en: string, ar: string}
+  description Json // Ticket description with translations {en: string, ar: string}
+  priority    TicketPriority?
+  status      TicketStatus    @default(PENDING)
+  images      String[] // URLs of uploaded images
+  reason      Json? // Leader's approval/rejection reason {en: string, ar: string}
+
+  serviceId String
+  service   Service @relation(fields: [serviceId], references: [id])
+
+  hoaId      String
+  hoa        Hoa     @relation(fields: [hoaId], references: [id])
+  createdBy  String
+  creator    User    @relation("TicketCreator", fields: [createdBy], references: [id])
+  reviewedBy String?
+  reviewer   User?   @relation("TicketReviewer", fields: [reviewedBy], references: [id])
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
